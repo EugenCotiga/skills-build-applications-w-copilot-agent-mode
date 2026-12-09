@@ -96,11 +96,46 @@ export async function createTeam(input: unknown) {
 }
 
 export async function getLeaderboard() {
-  return [];
+  const totals = await Activity.aggregate<{ teamName: string; totalPoints: number }>([
+    { $group: { _id: '$team', totalPoints: { $sum: '$points' } } },
+    {
+      $lookup: {
+        from: Team.collection.name,
+        localField: '_id',
+        foreignField: '_id',
+        as: 'team',
+      },
+    },
+    { $unwind: '$team' },
+    { $project: { _id: 0, teamName: '$team.name', totalPoints: 1 } },
+    { $sort: { totalPoints: -1, teamName: 1 } },
+  ]);
+
+  return totals.map((entry, index) => ({ ...entry, rank: index + 1 }));
 }
 
-export async function suggestWorkouts(_userEmail: string) {
-  return Workout.find().limit(1).lean();
+export async function suggestWorkouts(userEmail: string) {
+  const user = await User.findOne({ email: userEmail.trim().toLowerCase() }).lean();
+  if (!user) {
+    throw Object.assign(new Error('User not found'), { status: 404 });
+  }
+
+  const [recentActivity, workouts] = await Promise.all([
+    Activity.findOne({ user: user._id }).sort({ occurredAt: -1 }).lean(),
+    Workout.find().lean(),
+  ]);
+  const goal = user.fitnessGoal.toLowerCase();
+  const activityType = recentActivity?.type.toLowerCase();
+  const matchingGoal = workouts.filter((workout) => workout.focus.toLowerCase() === goal);
+  const matchingActivity = workouts.filter((workout) => workout.focus.toLowerCase() === activityType);
+  const selected = matchingGoal.length > 0 ? matchingGoal : matchingActivity;
+  const reason = matchingGoal.length > 0
+    ? `Recommended for your ${user.fitnessGoal} fitness goal.`
+    : recentActivity
+      ? `Recommended based on your recent ${recentActivity.type} activity.`
+      : `Recommended for your ${user.fitnessGoal} fitness goal.`;
+
+  return selected.map((workout) => ({ ...workout, reason }));
 }
 
 export { User };
