@@ -1,27 +1,60 @@
-import { CapabilityCard } from './CapabilityCard.js';
+import { useEffect, useState } from 'react';
+import { getJson } from '../api/client.js';
 
 type ActivityData = {
   activities: { type: string; minutes: number; points: number }[];
 };
 
+type State =
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'success'; data: ActivityData };
+
 export default function Activities() {
+  const [state, setState] = useState<State>({ status: 'loading' });
+
+  useEffect(() => {
+    let active = true;
+    getJson<ActivityData>('/api/activities').then(
+      (data) => {
+        if (active) setState({ status: 'success', data });
+      },
+      (error: unknown) => {
+        if (active) {
+          setState({
+            status: 'error',
+            message: error instanceof Error ? error.message : 'Unknown error',
+          });
+        }
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
-    <CapabilityCard<ActivityData>
-      title="Activities"
-      description="Track student activity minutes and points."
-      path="/api/activities"
-      emptyMessage="No activities yet."
-      isEmpty={({ activities }) => activities.length === 0}
-    >
-      {({ activities }) => (
-        <ul>
-          {activities.map((activity, index) => (
-            <li key={`${activity.type}-${index}`}>
-              {activity.type}: {activity.minutes} minutes, {activity.points} points
-            </li>
-          ))}
-        </ul>
-      )}
-    </CapabilityCard>
+    <section className="card h-100">
+      <div className="card-body">
+        <h2 className="h4">Activities</h2>
+        <p>Track student activity minutes and points.</p>
+        {state.status === 'loading' && <p role="status">Loading activities...</p>}
+        {state.status === 'error' && (
+          <p role="alert">Unable to load activities: {state.message}</p>
+        )}
+        {state.status === 'success' && state.data.activities.length === 0 && (
+          <p>No activities yet.</p>
+        )}
+        {state.status === 'success' && state.data.activities.length > 0 && (
+          <ul>
+            {state.data.activities.map((activity, index) => (
+              <li key={`${activity.type}-${index}`}>
+                {activity.type}: {activity.minutes} minutes, {activity.points} points
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
   );
 }
