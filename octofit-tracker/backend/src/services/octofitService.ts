@@ -59,8 +59,40 @@ export async function listTeams() {
   return Team.find().lean();
 }
 
-export async function createTeam(_input: unknown) {
-  throw Object.assign(new Error('Team validation is not implemented yet'), { status: 501 });
+export async function createTeam(input: unknown) {
+  if (!input || typeof input !== 'object') {
+    badRequest('Invalid team');
+  }
+
+  const { name, mascot, members = [] } = input as {
+    name?: unknown;
+    mascot?: unknown;
+    members?: unknown;
+  };
+
+  if (typeof name !== 'string' || name.trim().length === 0) {
+    badRequest('A team name is required');
+  }
+  if (typeof mascot !== 'string' || mascot.trim().length === 0) {
+    badRequest('A team mascot is required');
+  }
+  if (!Array.isArray(members) || members.some((member) => typeof member !== 'string' || !mongoose.isValidObjectId(member))) {
+    badRequest('Team members must be valid user IDs');
+  }
+
+  const memberIds = members as string[];
+  if (memberIds.length > 0) {
+    const existingUsers = await User.countDocuments({ _id: { $in: memberIds } });
+    if (existingUsers !== new Set(memberIds).size) {
+      badRequest('One or more team members do not exist');
+    }
+  }
+
+  return Team.create({
+    name: name.trim(),
+    mascot: mascot.trim(),
+    members: memberIds,
+  });
 }
 
 export async function getLeaderboard() {
