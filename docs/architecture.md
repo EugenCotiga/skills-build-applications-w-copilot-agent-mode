@@ -30,20 +30,36 @@ OctoFit Tracker is a three-tier application for a school fitness program. The st
 
 Record your plan here before editing code.
 
-- Presentation tier decision:
-- Logic tier decision:
-- Data tier decision:
-- Activity tracking approach:
-- Team management approach:
-- Leaderboard approach:
-- Workout suggestions approach:
+- Presentation tier decision: Implement one routed React view per capability under `octofit-tracker/frontend/src`, using the shared API client for URL construction and fetch behavior. Render accessible loading, empty, success, and error states consistently.
+- Logic tier decision: Add explicit Express route handlers and service functions under `octofit-tracker/backend/src`. Services will validate references and implement aggregation or recommendation behavior, while routes translate outcomes into deliberate 4xx responses.
+- Data tier decision: Define required Mongoose fields and defaults in the data models, with model validation kept in schemas. Add idempotent seed upserts that preserve unrelated records and reconcile fixture team memberships.
+- Activity tracking approach: Validate `userId` and `teamId` as well-formed IDs that exist in the database before creating an activity. Store the submitted references, type, and minutes plus computed points and `occurredAt`; reject all invalid inputs with a 4xx response.
+- Team management approach: Validate a team name in the service and schema. Preserve submitted team name and mascot and default/create `members` as an array of user IDs.
+- Leaderboard approach: Aggregate activity points by team, sort descending, and return `teamName`, `totalPoints`, and a 1-based `rank`.
+- Workout suggestions approach: Look up the seeded user by email and select workout suggestions matching the user's recent activity or fitness goal. Return a 404 for unknown users and include a reason tied to the matching activity or goal.
 
 ## Test plan
 
 Record the commands you run and what each failure means.
 
 - Data-tier command: `npm run test:data --prefix octofit-tracker/backend`
+  - Current result: 4 of 5 tests fail.
+  - Meaning: Mongoose validation is incomplete for users, teams, activities, and workouts; the remaining seed test is currently passing.
 - API command: `npm run test:api --prefix octofit-tracker/backend`
+  - Current result: 4 of 4 tests fail.
+  - Meaning: Activity and team endpoints are placeholders, leaderboard aggregation is missing, and workout-suggestion behavior is not implemented.
 - Frontend command: `npm test --prefix octofit-tracker/frontend`
+  - Current result: 15 of 15 tests fail.
+  - Meaning: Routed capability views and shared API behavior are incomplete, including loading, empty, success, and accessible error states.
 - Backend build command: `npm run build --prefix octofit-tracker/backend`
+  - Current result: passes.
 - Frontend build command: `npm run build --prefix octofit-tracker/frontend`
+  - Current result: passes.
+
+Implementation order:
+1. Implement Mongoose validation and required fields in the data models.
+2. Implement idempotent seed data and reconcile the Mona demo fixture across team memberships.
+3. Implement team and activity services/routes, including deliberate 4xx responses for invalid IDs and missing references.
+4. Implement leaderboard aggregation and workout-suggestion matching.
+5. Implement the presentation routes and shared API client usage, including accessible loading, empty, success, and error states.
+6. Re-run the tier-specific tests after each implementation step, then run both build commands.
